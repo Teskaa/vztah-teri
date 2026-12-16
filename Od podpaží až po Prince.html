@@ -1,0 +1,1731 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Od podpaží až po Prince - Evoluční Hra</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        h1, h2, h3, .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        /* Vlastní stylování hlavního posuvníku úrovní */
+        input[type=range].level-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 16px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, 
+                #5c6b3c 0%, 
+                #9ab83b 14%, 
+                #6b4423 28%, 
+                #4a3728 42%, 
+                #65a30d 55%, 
+                #ea580c 62%, 
+                #475569 75%, 
+                #2563eb 88%, 
+                #eab308 100%);
+            outline: none;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.6), 0 0 0 2px rgba(255,255,255,0.15);
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+        input[type=range].level-slider:hover {
+            transform: scaleY(1.1);
+        }
+        input[type=range].level-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #fef08a, #eab308 60%, #a16207);
+            border: 3px solid #ffffff;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.6), 0 0 15px rgba(234, 179, 8, 0.7);
+            cursor: grab;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        input[type=range].level-slider::-webkit-slider-thumb:active {
+            cursor: grabbing;
+            transform: scale(1.2);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.8), 0 0 22px rgba(250, 204, 21, 1);
+        }
+        input[type=range].level-slider::-moz-range-thumb {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #fef08a, #eab308 60%, #a16207);
+            border: 3px solid #ffffff;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.6), 0 0 15px rgba(234, 179, 8, 0.7);
+            cursor: grab;
+        }
+
+        /* Herní plátno */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            border-radius: 1rem;
+        }
+
+        /* Animace pulzování a oznámení */
+        @keyframes popIn {
+            0% { transform: scale(0.7); opacity: 0; }
+            70% { transform: scale(1.06); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        
+        /* Skrytí posuvníku pro rychlý seznam úrovní */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-slate-950 text-slate-100 p-2 sm:p-4">
+
+    <!-- HORNÍ PANEL: Název, ovládání režimu a zvuku -->
+    <header class="max-w-5xl w-full mx-auto mb-2 sm:mb-3 bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-2xl p-3 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div id="headerIcon" class="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-2xl shadow-inner">
+                    👑
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span id="levelBadge" class="px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider rounded-full bg-amber-500 text-slate-950">
+                            Úroveň 1 / 15
+                        </span>
+                        <span id="modeBadge" class="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            Volný posuvník aktivní
+                        </span>
+                    </div>
+                    <h1 id="levelTitle" class="text-lg sm:text-2xl font-bold text-white leading-tight mt-0.5">
+                        Srbovo spocené podpaží
+                    </h1>
+                </div>
+            </div>
+
+            <!-- Pravá část horního panelu: Skóre, Zvuk, Seznam -->
+            <div class="flex items-center gap-2 sm:gap-3 ml-auto">
+                <div class="bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-1.5 text-right">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Celkové skóre</div>
+                    <div id="scoreDisplay" class="text-base sm:text-lg font-black text-amber-400 font-display">0</div>
+                </div>
+
+                <button id="toggleMapBtn" title="Zobrazit přehled všech 15 úrovní"
+                    class="p-2.5 sm:px-3.5 sm:py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 transition font-bold text-sm flex items-center gap-1.5 shadow-lg shadow-indigo-950">
+                    <span>📜</span>
+                    <span class="hidden sm:inline">Všechny úrovně</span>
+                </button>
+
+                <button id="soundToggleBtn" title="Zapnout / Vypnout zvuky"
+                    class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 active:scale-95 transition text-lg">
+                    🔊
+                </button>
+            </div>
+        </div>
+
+        <!-- Ukazatel pokroku v aktuální úrovni -->
+        <div class="mt-2.5">
+            <div class="flex justify-between text-xs font-bold mb-1">
+                <span id="levelDesc" class="text-slate-300 truncate pr-2">Sbírej kapky potu a vyhýbej se deodorantu!</span>
+                <span id="xpText" class="text-amber-300 whitespace-nowrap">0 / 100 XP</span>
+            </div>
+            <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700/80 p-0.5">
+                <div id="xpBar" class="h-full rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-emerald-400 transition-all duration-200" style="width: 0%;"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- HLAVNÍ HERNÍ PLOCHA (CANVAS) -->
+    <main class="max-w-5xl w-full mx-auto flex-1 flex flex-col relative min-h-[340px] sm:min-h-[430px]">
+        <div id="canvasContainer" class="relative w-full flex-1 rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-slate-900">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- Plovoucí legenda cílů v rohu plátna -->
+            <div class="absolute top-3 left-3 pointer-events-none flex flex-col gap-1.5 bg-slate-950/75 backdrop-blur-md px-3 py-2 rounded-xl border border-white/10 text-xs sm:text-sm shadow-lg">
+                <div class="flex items-center gap-2 text-emerald-300 font-bold">
+                    <span id="goodEmoji" class="text-base">💧</span>
+                    <span>Sbírej: <strong id="goodName" class="text-white">Kapky potu</strong></span>
+                </div>
+                <div class="flex items-center gap-2 text-rose-300 font-bold">
+                    <span id="badEmoji" class="text-base">🧴</span>
+                    <span>Pozor na: <strong id="badName" class="text-white">Deodorant</strong></span>
+                </div>
+            </div>
+
+            <!-- Rychlé tlačítko pro oslavu / akci úrovně -->
+            <button id="specialActionBtn"
+                class="absolute top-3 right-3 px-3 py-1.5 rounded-xl bg-amber-500/90 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg active:scale-95 transition flex items-center gap-1.5">
+                <span id="actionEmoji">💨</span>
+                <span id="actionLabel">Zasmrdět</span>
+            </button>
+
+            <!-- Banner při přechodu na novou úroveň -->
+            <div id="levelBanner" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center p-4 z-20">
+                <div class="bg-slate-950/85 backdrop-blur-md border-2 border-amber-400/80 rounded-3xl px-6 py-4 text-center shadow-2xl animate-pop max-w-md">
+                    <div id="bannerEmoji" class="text-5xl mb-2">👑</div>
+                    <div id="bannerSub" class="text-xs font-extrabold uppercase tracking-widest text-amber-400">Úroveň 15</div>
+                    <div id="bannerTitle" class="text-2xl sm:text-3xl font-black text-white font-display mt-1">Princ</div>
+                    <div id="bannerFlavor" class="text-sm text-slate-300 mt-1">Konečně na vrcholu potravního i společenského řetězce!</div>
+                </div>
+            </div>
+
+            <!-- Modální přehled všech 15 úrovní (klikací skok na libovolnou úroveň) -->
+            <div id="levelsModal" class="hidden absolute inset-0 bg-slate-950/92 backdrop-blur-md z-30 p-4 flex flex-col">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                    <h2 class="text-xl font-bold text-amber-400 flex items-center gap-2">
+                        <span>🪜</span> Evoluční žebříček (1 – 15)
+                    </h2>
+                    <button id="closeModalBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm">
+                        ✕ Zavřít
+                    </button>
+                </div>
+                <div id="levelsGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 overflow-y-auto py-3 pr-1 flex-1">
+                    <!-- Dynamicky generováno JS -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- SPODNÍ OVLÁDACÍ PANEL S POSUVNÍKEM ÚROVNÍ -->
+    <footer class="max-w-5xl w-full mx-auto mt-2 sm:mt-3 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <span>🎚️</span> Posuvník úrovní (táhni kamkoliv 1–15):
+            </span>
+            <span class="text-xs text-slate-400 hidden sm:inline">
+                Ovládání postavy: <strong>Myš / Dotyk</strong> nebo <strong>Šipky / WASD</strong>
+            </span>
+        </div>
+
+        <!-- Hlavní posuvník s tlačítky - / + -->
+        <div class="flex items-center gap-2 sm:gap-4">
+            <button id="prevLevelBtn" title="Předchozí úroveň"
+                class="w-11 h-11 shrink-0 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 flex items-center justify-center text-lg font-black text-white shadow">
+                ◀
+            </button>
+
+            <div class="flex-1 flex flex-col">
+                <input type="range" id="levelSlider" min="1" max="15" step="1" value="1" class="level-slider" aria-label="Posuvník úrovní od 1 do 15">
+                
+                <!-- Klikací značky pod posuvníkem pro všech 15 úrovní -->
+                <div id="sliderTicks" class="flex justify-between px-2 mt-2">
+                    <!-- 15 teček/čísel generovaných JS -->
+                </div>
+            </div>
+
+            <button id="nextLevelBtn" title="Další úroveň"
+                class="w-11 h-11 shrink-0 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 flex items-center justify-center text-lg font-black shadow">
+                ▶
+            </button>
+        </div>
+
+        <!-- Rychlý náhled sousedních úrovní pod posuvníkem -->
+        <div class="flex justify-between items-center mt-2 pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+            <div id="prevLabel" class="truncate max-w-[30%] text-left">Start: Srbovo spocené podpaží</div>
+            <div id="currentSliderPreview" class="font-extrabold text-amber-300 text-center px-2 truncate">
+                1. Srbovo spocené podpaží
+            </div>
+            <div id="nextLabel" class="truncate max-w-[30%] text-right">Další: Zvratky ▶</div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * KOMPLETNÍ KONFIGURACE VŠECH 15 ÚROVNÍ (PŘESNÉ NÁZVY DLE ZADÁNÍ)
+         */
+        const LEVELS = [
+            {
+                id: 1,
+                name: "Srbovo spocené podpaží",
+                emoji: "💦",
+                flavor: "Vlhké, teplé a aromatické mikroklima. Tady začíná každá velká kariéra!",
+                desc: "Sbírej kapky potu a bakterie, vyhýbej se sprejovému deodorantu!",
+                goodEmoji: "💧",
+                goodName: "Kapka potu",
+                badEmoji: "🧴",
+                badName: "Deodorant",
+                actionEmoji: "💨",
+                actionLabel: "Odér!",
+                bgTop: "#3f4e28",
+                bgBottom: "#252e16",
+                accent: "#a3e635",
+                xpNeeded: 80,
+                playerType: "armpit"
+            },
+            {
+                id: 2,
+                name: "Zvratky",
+                emoji: "🤮",
+                flavor: "Kyselá louže po divoké noci. Všechno bublá a kvasí!",
+                desc: "Sbírej nestrávené kousky jídla, vyhýbej se mopu a Savu!",
+                goodEmoji: "🍕",
+                goodName: "Kousek pizzy",
+                badEmoji: "🧹",
+                badName: "Mop a Savo",
+                actionEmoji: "🫧",
+                actionLabel: "Zabublat",
+                bgTop: "#657c1c",
+                bgBottom: "#3d4c0e",
+                accent: "#bef264",
+                xpNeeded: 90,
+                playerType: "vomit"
+            },
+            {
+                id: 3,
+                name: "Sračka",
+                emoji: "💩",
+                flavor: "Řídká a velmi rychlá záležitost. Hlavně neuklouznout!",
+                desc: "Sbírej kukuřici a bubliny plynu, vyhýbej se toaletnímu papíru!",
+                goodEmoji: "🌽",
+                goodName: "Zlatá kukuřice",
+                badEmoji: "🧻",
+                badName: "Toaleťák",
+                actionEmoji: "💨",
+                actionLabel: "Prd!",
+                bgTop: "#6b4423",
+                bgBottom: "#3e2410",
+                accent: "#d97706",
+                xpNeeded: 100,
+                playerType: "diarrhea"
+            },
+            {
+                id: 4,
+                name: "Hovno",
+                emoji: "💩",
+                flavor: "Už máš pevnou formu, tvar i hrdost! Mouchy tě milují.",
+                desc: "Sbírej mouchy a aroma, vyhýbej se splachovadlu a botám!",
+                goodEmoji: "🪰",
+                goodName: "Kamarádka moucha",
+                badEmoji: "🥾",
+                badName: "Těžká bota",
+                actionEmoji: "✨",
+                actionLabel: "Zalesknout se",
+                bgTop: "#573619",
+                bgBottom: "#2e1a09",
+                accent: "#f59e0b",
+                xpNeeded: 110,
+                playerType: "poop"
+            },
+            {
+                id: 5,
+                name: "Hlína",
+                emoji: "🌱",
+                flavor: "Zkompostoval ses v úrodnou černozem. Základ života!",
+                desc: "Sbírej žížaly a minerály, vyhýbej se ostrému rýči!",
+                goodEmoji: "🪱",
+                goodName: "Žížala",
+                badEmoji: "⛏️",
+                badName: "Zahradní rýč",
+                actionEmoji: "🌿",
+                actionLabel: "Vyklíčit",
+                bgTop: "#422d1e",
+                bgBottom: "#24170e",
+                accent: "#84cc16",
+                xpNeeded: 120,
+                playerType: "soil"
+            },
+            {
+                id: 6,
+                name: "Hovnivál",
+                emoji: "🪲",
+                flavor: "Tvrdě makáš a valíš si svou vysněnou kuličku štěstí!",
+                desc: "Sbírej kousky trusu pro větší kuličku, vyhýbej se hladovým ptákům!",
+                goodEmoji: "🟤",
+                goodName: "Kulička trusu",
+                badEmoji: "🦅",
+                badName: "Hladový pták",
+                actionEmoji: "⚽",
+                actionLabel: "Poválet",
+                bgTop: "#78532a",
+                bgBottom: "#4a3115",
+                accent: "#fbbf24",
+                xpNeeded: 130,
+                playerType: "beetle"
+            },
+            {
+                id: 7,
+                name: "Moucha ve stáji žeroucí hovna",
+                emoji: "🪰",
+                flavor: "Bzzzz! Křídla tě vynesla do stáje plné čerstvých lahůdek!",
+                desc: "Létej po stáji, hoduj na hromádkách a vyhýbej se plácačce i koňskému ocasu!",
+                goodEmoji: "💩",
+                goodName: "Čerstvá hromádka",
+                badEmoji: "🏸",
+                badName: "Plácačka na mouchy",
+                actionEmoji: "🐝",
+                actionLabel: "Zabzučet",
+                bgTop: "#5c4328",
+                bgBottom: "#362514",
+                accent: "#38bdf8",
+                xpNeeded: 140,
+                playerType: "fly"
+            },
+            {
+                id: 8,
+                name: "Kozel",
+                emoji: "🐐",
+                flavor: "Máš rohy, bradku a sežereš úplně všechno na pastvině!",
+                desc: "Sbírej bodláčí a plechovky, vyhýbej se elektrickému ohradníku!",
+                goodEmoji: "🥫",
+                goodName: "Chutná plechovka",
+                badEmoji: "⚡",
+                badName: "Elektrický ohradník",
+                actionEmoji: "📯",
+                actionLabel: "Meeee!",
+                bgTop: "#3f6212",
+                bgBottom: "#1a2e05",
+                accent: "#a3e635",
+                xpNeeded: 150,
+                playerType: "goat"
+            },
+            {
+                id: 9,
+                name: "Kůň papkají výbornou mrkvičku",
+                emoji: "🐴",
+                flavor: "Ušlechtilý oř na zelené louce. Křup, křup, ta mrkvička je boží!",
+                desc: "Papkaj výborné křupavé mrkvičky a vyhýbej se bičíku!",
+                goodEmoji: "🥕",
+                goodName: "Výborná mrkvička",
+                badEmoji: "🪢",
+                badName: "Bičík",
+                actionEmoji: "🥕",
+                actionLabel: "Křupnout mrkev!",
+                bgTop: "#15803d",
+                bgBottom: "#064e3b",
+                accent: "#fb923c",
+                xpNeeded: 160,
+                playerType: "horse"
+            },
+            {
+                id: 10,
+                name: "Čistič bot",
+                emoji: "👞",
+                flavor: "Vstupuješ do lidské společnosti! Kartáč v ruce a úsměv na tváři.",
+                desc: "Lešti boty, sbírej krém a první groše, vyhýbej se loužím bláta!",
+                goodEmoji: "🪙",
+                goodName: "Měděný groš",
+                badEmoji: "💦",
+                badName: "Cákance bláta",
+                actionEmoji: "✨",
+                actionLabel: "Vyleštit!",
+                bgTop: "#334155",
+                bgBottom: "#1e293b",
+                accent: "#38bdf8",
+                xpNeeded: 170,
+                playerType: "shoeshine"
+            },
+            {
+                id: 11,
+                name: "Ovívač",
+                emoji: "🪭",
+                flavor: "Už jsi v paláci! Stojíš u trůnu a děláš panstvu příjemný vánek.",
+                desc: "Sbírej chladivý vánek a spropitné, vyhýbej se vyčerpání!",
+                goodEmoji: "🍃",
+                goodName: "Chladivý vánek",
+                badEmoji: "💤",
+                badName: "Únava a vedro",
+                actionEmoji: "🌬️",
+                actionLabel: "Ovíjet!",
+                bgTop: "#0f766e",
+                bgBottom: "#134e4a",
+                accent: "#2dd4bf",
+                xpNeeded: 180,
+                playerType: "fanner"
+            },
+            {
+                id: 12,
+                name: "Poddaný",
+                emoji: "🧑‍🌾",
+                flavor: "Máš vlastní políčko pod hradem. Dřeš od rána do večera!",
+                desc: "Sklízej zlaté klasy a pecny chleba, vyhýbej se výběrčímu daní!",
+                goodEmoji: "🌾",
+                goodName: "Zlaté obilí",
+                badEmoji: "💰",
+                badName: "Výběrčí daní",
+                actionEmoji: "🍞",
+                actionLabel: "Sklidit!",
+                bgTop: "#854d0e",
+                bgBottom: "#422006",
+                accent: "#facc15",
+                xpNeeded: 190,
+                playerType: "peasant"
+            },
+            {
+                id: 13,
+                name: "Úředník",
+                emoji: "📑",
+                flavor: "Mocné razítko v ruce! Bez tvého potvrzení se nepohne ani myš.",
+                desc: "Sbírej razítka a horkou kávu, vyhýbej se stížnostem občanů!",
+                goodEmoji: "🖋️",
+                goodName: "Úřední razítko",
+                badEmoji: "💢",
+                badName: "Stížnost",
+                actionEmoji: "☕",
+                actionLabel: "Kafíčko!",
+                bgTop: "#1e3a8a",
+                bgBottom: "#172554",
+                accent: "#60a5fa",
+                xpNeeded: 200,
+                playerType: "bureaucrat"
+            },
+            {
+                id: 14,
+                name: "Soudce",
+                emoji: "⚖️",
+                flavor: "Bílá paruka, talár a kladívko. Rozhoduješ o osudech celého království!",
+                desc: "Sbírej paragrafy a spravedlnost, vyhýbej se pytlům s úplatky!",
+                goodEmoji: "📜",
+                goodName: "Zákoník",
+                badEmoji: "💼",
+                badName: "Úplatek",
+                actionEmoji: "🔨",
+                actionLabel: "Klid v síni!",
+                bgTop: "#581c87",
+                bgBottom: "#3b0764",
+                accent: "#c084fc",
+                xpNeeded: 220,
+                playerType: "judge"
+            },
+            {
+                id: 15,
+                name: "Princ",
+                emoji: "🤴",
+                flavor: "VRCHOL EVOLUCE! Ze Srbova podpaží až na královský trůn!",
+                desc: "Sbírej koruny, drahokamy a lásku lidu, vyhýbej se dvorním intrikánům!",
+                goodEmoji: "💎",
+                goodName: "Královský drahokam",
+                badEmoji: "🗡️",
+                badName: "Intrikán",
+                actionEmoji: "🎆",
+                actionLabel: "Královský ohňostroj!",
+                bgTop: "#991b1b",
+                bgBottom: "#450a0a",
+                accent: "#fde047",
+                xpNeeded: 250,
+                playerType: "prince"
+            }
+        ];
+
+        /**
+         * ZVUKOVÝ SYNTETIZÁTOR (Web Audio API - bez externích souborů)
+         */
+        class SoundFX {
+            constructor() {
+                this.enabled = true;
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playCollect(levelId) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                // Ladění tónu podle úrovně (od hlubokého bublání po vznešené cinknutí)
+                const baseFreq = 180 + levelId * 42;
+                osc.type = levelId <= 4 ? 'triangle' : (levelId >= 13 ? 'sine' : 'square');
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.14);
+
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            }
+
+            playHit() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(170, now);
+                osc.frequency.linearRampToValueAtTime(65, now + 0.25);
+
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            }
+
+            playLevelChange(levelId) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const notes = levelId === 15 ? [523.25, 659.25, 783.99, 1046.5] : [300 + levelId * 25, 420 + levelId * 35];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+                    gain.gain.setValueAtTime(0.1, now + idx * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.06);
+                    osc.stop(now + idx * 0.06 + 0.18);
+                });
+            }
+
+            playSpecial(levelId) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                if (levelId <= 4) {
+                    // Vtipné zabublání / prdnutí
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(110, now);
+                    osc.frequency.linearRampToValueAtTime(55, now + 0.3);
+                } else if (levelId === 9) {
+                    // Křupnutí mrkvičky
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(180, now + 0.1);
+                } else {
+                    // Fanfára / úder kladívkem
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.22);
+                }
+
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.32);
+            }
+        }
+
+        const sfx = new SoundFX();
+
+        /**
+         * HERNÍ STAV A PROMĚNNÉ
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvasContainer');
+
+        let state = {
+            levelIndex: 0, // 0 až 14 (odpovídá úrovním 1 až 15)
+            xp: 0,
+            score: 0,
+            width: 800,
+            height: 450,
+            player: {
+                x: 400,
+                y: 225,
+                targetX: 400,
+                targetY: 225,
+                radius: 28,
+                vx: 0,
+                vy: 0,
+                wobble: 0,
+                hurtTimer: 0,
+                eatTimer: 0,
+                ballSize: 16 // Speciální pro hovnivála
+            },
+            keys: {},
+            pointerActive: false,
+            items: [],
+            enemies: [],
+            particles: [],
+            floatingTexts: [],
+            bgDecor: [],
+            spawnTimer: 0,
+            enemyTimer: 0,
+            bannerTimeout: null,
+            time: 0
+        };
+
+        // DOM Elementy
+        const slider = document.getElementById('levelSlider');
+        const prevBtn = document.getElementById('prevLevelBtn');
+        const nextBtn = document.getElementById('nextLevelBtn');
+        const sliderTicks = document.getElementById('sliderTicks');
+        const levelBadge = document.getElementById('levelBadge');
+        const levelTitle = document.getElementById('levelTitle');
+        const levelDesc = document.getElementById('levelDesc');
+        const headerIcon = document.getElementById('headerIcon');
+        const xpBar = document.getElementById('xpBar');
+        const xpText = document.getElementById('xpText');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const goodEmoji = document.getElementById('goodEmoji');
+        const goodName = document.getElementById('goodName');
+        const badEmoji = document.getElementById('badEmoji');
+        const badName = document.getElementById('badName');
+        const actionEmoji = document.getElementById('actionEmoji');
+        const actionLabel = document.getElementById('actionLabel');
+        const specialActionBtn = document.getElementById('specialActionBtn');
+        const prevLabel = document.getElementById('prevLabel');
+        const nextLabel = document.getElementById('nextLabel');
+        const currentSliderPreview = document.getElementById('currentSliderPreview');
+        const levelBanner = document.getElementById('levelBanner');
+        const levelsModal = document.getElementById('levelsModal');
+        const levelsGrid = document.getElementById('levelsGrid');
+
+        /**
+         * INICIALIZACE UI POSUVNÍKU A PŘEHLEDU ÚROVNÍ
+         */
+        function buildUI() {
+            // Vytvoření 15 klikacích teček pod posuvníkem
+            sliderTicks.innerHTML = '';
+            LEVELS.forEach((lvl, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.title = `${lvl.id}. ${lvl.name}`;
+                btn.className = 'w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[10px] sm:text-xs font-extrabold flex items-center justify-center transition transform hover:scale-125 focus:outline-none';
+                btn.textContent = lvl.id;
+                btn.dataset.index = idx;
+                btn.addEventListener('click', () => {
+                    setLevel(idx, true);
+                });
+                sliderTicks.appendChild(btn);
+            });
+
+            // Vytvoření karet v modálním okně Všechny úrovně
+            levelsGrid.innerHTML = '';
+            LEVELS.forEach((lvl, idx) => {
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 transition flex items-center gap-3 group';
+                card.innerHTML = `
+                    <div class="w-10 h-10 rounded-lg flex items-center justify-center text-2xl bg-slate-800 group-hover:scale-110 transition shrink-0">
+                        ${lvl.emoji}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-[11px] font-extrabold text-amber-400">Úroveň ${lvl.id}</div>
+                        <div class="font-bold text-sm text-white truncate">${lvl.name}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${lvl.goodEmoji} ${lvl.goodName}</div>
+                    </div>
+                `;
+                card.addEventListener('click', () => {
+                    setLevel(idx, true);
+                    levelsModal.classList.add('hidden');
+                });
+                levelsGrid.appendChild(card);
+            });
+        }
+
+        /**
+         * PŘEPNUTÍ ÚROVNĚ (z posuvníku, tlačítka nebo po nasbírání XP)
+         */
+        function setLevel(newIndex, showBanner = true) {
+            const clamped = Math.max(0, Math.min(LEVELS.length - 1, newIndex));
+            state.levelIndex = clamped;
+            state.xp = 0;
+
+            const lvl = LEVELS[clamped];
+            slider.value = lvl.id;
+
+            // Aktualizace textů v hlavičce a patičce
+            levelBadge.textContent = `Úroveň ${lvl.id} / 15`;
+            levelTitle.textContent = lvl.name;
+            levelDesc.textContent = lvl.desc;
+            headerIcon.textContent = lvl.emoji;
+            goodEmoji.textContent = lvl.goodEmoji;
+            goodName.textContent = lvl.goodName;
+            badEmoji.textContent = lvl.badEmoji;
+            badName.textContent = lvl.badName;
+            actionEmoji.textContent = lvl.actionEmoji;
+            actionLabel.textContent = lvl.actionLabel;
+
+            currentSliderPreview.textContent = `${lvl.id}. ${lvl.name}`;
+            prevLabel.textContent = clamped > 0 ? `◀ ${LEVELS[clamped - 1].id}. ${LEVELS[clamped - 1].name}` : "Nejnižší dno (1/15)";
+            nextLabel.textContent = clamped < LEVELS.length - 1 ? `${LEVELS[clamped + 1].id}. ${LEVELS[clamped + 1].name} ▶` : "Královský vrchol (15/15)";
+
+            // Zvýraznění aktivní tečky pod posuvníkem
+            Array.from(sliderTicks.children).forEach((dot, idx) => {
+                if (idx === clamped) {
+                    dot.className = 'w-6 h-6 sm:w-7 sm:h-7 rounded-full text-xs font-black flex items-center justify-center bg-amber-400 text-slate-950 scale-110 shadow-md ring-2 ring-white transition';
+                } else if (idx < clamped) {
+                    dot.className = 'w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[10px] sm:text-xs font-bold flex items-center justify-center bg-emerald-600/60 text-white hover:scale-125 transition';
+                } else {
+                    dot.className = 'w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[10px] sm:text-xs font-bold flex items-center justify-center bg-slate-800 text-slate-400 hover:bg-slate-700 hover:scale-125 transition';
+                }
+            });
+
+            updateXPBar();
+
+            // Obnova herních objektů pro danou úroveň
+            state.items = [];
+            state.enemies = [];
+            state.player.ballSize = 16;
+            generateBackgroundDecor();
+
+            // Vytvoření počátečních předmětů ihned, aby byla scéna hned živá
+            for (let i = 0; i < 6; i++) spawnGoodItem();
+            for (let i = 0; i < 2; i++) spawnEnemy();
+
+            // Částicový efekt proměny
+            createBurst(state.player.x, state.player.y, lvl.accent, 24);
+            sfx.playLevelChange(lvl.id);
+
+            if (showBanner) {
+                triggerLevelBanner(lvl);
+            }
+        }
+
+        function triggerLevelBanner(lvl) {
+            document.getElementById('bannerEmoji').textContent = lvl.emoji;
+            document.getElementById('bannerSub').textContent = `ÚROVEŇ ${lvl.id} Z 15`;
+            document.getElementById('bannerTitle').textContent = lvl.name;
+            document.getElementById('bannerFlavor').textContent = lvl.flavor;
+
+            levelBanner.classList.remove('hidden');
+            clearTimeout(state.bannerTimeout);
+            state.bannerTimeout = setTimeout(() => {
+                levelBanner.classList.add('hidden');
+            }, 1700);
+        }
+
+        function updateXPBar() {
+            const lvl = LEVELS[state.levelIndex];
+            const pct = Math.min(100, Math.round((state.xp / lvl.xpNeeded) * 100));
+            xpBar.style.width = `${pct}%`;
+            xpText.textContent = `${state.xp} / ${lvl.xpNeeded} XP`;
+            scoreDisplay.textContent = state.score.toLocaleString('cs-CZ');
+        }
+
+        /**
+         * RESPONZIVNÍ VELIKOST PLÁTNA
+         */
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            state.width = rect.width;
+            state.height = rect.height;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Udržení hráče uvnitř plátna po změně velikosti
+            state.player.x = Math.max(30, Math.min(state.width - 30, state.player.x));
+            state.player.y = Math.max(30, Math.min(state.height - 30, state.player.y));
+            state.player.targetX = state.player.x;
+            state.player.targetY = state.player.y;
+        }
+
+        /**
+         * DEKORACE POZADÍ PRO KAŽDOU ÚROVEŇ
+         */
+        function generateBackgroundDecor() {
+            state.bgDecor = [];
+            const count = 24;
+            for (let i = 0; i < count; i++) {
+                state.bgDecor.push({
+                    x: Math.random() * state.width,
+                    y: Math.random() * state.height,
+                    size: 4 + Math.random() * 18,
+                    speed: 0.2 + Math.random() * 0.6,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        /**
+         * GENEROVÁNÍ PŘEDMĚTŮ A PŘEKÁŽEK
+         */
+        function spawnGoodItem() {
+            const margin = 45;
+            state.items.push({
+                x: margin + Math.random() * Math.max(50, state.width - margin * 2),
+                y: margin + Math.random() * Math.max(50, state.height - margin * 2),
+                radius: 18,
+                bobPhase: Math.random() * Math.PI * 2,
+                scale: 0.1
+            });
+        }
+
+        function spawnEnemy() {
+            const side = Math.floor(Math.random() * 4);
+            let x, y, vx, vy;
+            const speed = 1.4 + state.levelIndex * 0.11 + Math.random() * 1.1;
+
+            if (side === 0) { // Zleva
+                x = -25;
+                y = 40 + Math.random() * (state.height - 80);
+                vx = speed;
+                vy = (Math.random() - 0.5) * speed;
+            } else if (side === 1) { // Zprava
+                x = state.width + 25;
+                y = 40 + Math.random() * (state.height - 80);
+                vx = -speed;
+                vy = (Math.random() - 0.5) * speed;
+            } else if (side === 2) { // Shora
+                x = 40 + Math.random() * (state.width - 80);
+                y = -25;
+                vx = (Math.random() - 0.5) * speed;
+                vy = speed;
+            } else { // Zdola
+                x = 40 + Math.random() * (state.width - 80);
+                y = state.height + 25;
+                vx = (Math.random() - 0.5) * speed;
+                vy = -speed;
+            }
+
+            state.enemies.push({
+                x, y, vx, vy,
+                radius: 20,
+                rot: 0,
+                rotSpeed: (Math.random() - 0.5) * 0.08
+            });
+        }
+
+        function createBurst(x, y, color, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+                const speed = 1.5 + Math.random() * 4;
+                state.particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1.0,
+                    decay: 0.025 + Math.random() * 0.02,
+                    size: 3 + Math.random() * 5,
+                    color
+                });
+            }
+        }
+
+        function addFloatingText(x, y, text, color = "#fde047") {
+            state.floatingTexts.push({
+                x, y, text, color,
+                life: 1.0
+            });
+        }
+
+        /**
+         * SPECIÁLNÍ AKCE ÚROVNĚ (Tlačítko v rohu plátna)
+         */
+        function triggerSpecialAction() {
+            const lvl = LEVELS[state.levelIndex];
+            sfx.playSpecial(lvl.id);
+            state.player.eatTimer = 0.45;
+            createBurst(state.player.x, state.player.y, lvl.accent, 20);
+
+            // Odstrčení blízkých nepřátel
+            state.enemies.forEach(en => {
+                const dx = en.x - state.player.x;
+                const dy = en.y - state.player.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                if (dist < 180) {
+                    en.vx = (dx / dist) * 5;
+                    en.vy = (dy / dist) * 5;
+                }
+            });
+
+            // Královský ohňostroj pro Prince (úroveň 15)
+            if (lvl.id === 15) {
+                for (let i = 0; i < 4; i++) {
+                    const fx = 80 + Math.random() * (state.width - 160);
+                    const fy = 60 + Math.random() * (state.height - 160);
+                    const colors = ['#fde047', '#f43f5e', '#38bdf8', '#a855f7', '#4ade80'];
+                    createBurst(fx, fy, colors[i % colors.length], 26);
+                }
+                addFloatingText(state.player.x, state.player.y - 40, "Ať žije Princ! 👑", "#fde047");
+            } else if (lvl.id === 9) {
+                addFloatingText(state.player.x, state.player.y - 35, "KŘUP! Výborná mrkvička! 🥕", "#fb923c");
+            } else {
+                addFloatingText(state.player.x, state.player.y - 35, `${lvl.actionEmoji} ${lvl.actionLabel}`, lvl.accent);
+            }
+        }
+
+        /**
+         * VYKRESLOVÁNÍ SCÉNY A DETAILNÍCH POSTAVIČEK PRO VŠECH 15 ÚROVNÍ
+         */
+        function drawBackground(lvl) {
+            const grad = ctx.createLinearGradient(0, 0, 0, state.height);
+            grad.addColorStop(0, lvl.bgTop);
+            grad.addColorStop(1, lvl.bgBottom);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, state.width, state.height);
+
+            // Tematické detaily pozadí podle typu úrovně
+            ctx.save();
+            if (lvl.id === 1) {
+                // Chloupky v podpaží a vlhké kruhy
+                ctx.strokeStyle = "rgba(25, 35, 12, 0.45)";
+                ctx.lineWidth = 2.5;
+                state.bgDecor.forEach(d => {
+                    ctx.beginPath();
+                    ctx.moveTo(d.x, d.y);
+                    ctx.quadraticCurveTo(d.x + 12, d.y - 18, d.x + 4, d.y - 32);
+                    ctx.stroke();
+                });
+            } else if (lvl.id >= 2 && lvl.id <= 4) {
+                // Bubliny a kaluže
+                state.bgDecor.forEach(d => {
+                    const pulse = Math.sin(state.time * 3 + d.phase) * 3;
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+                    ctx.beginPath();
+                    ctx.arc(d.x, d.y, Math.max(2, d.size + pulse), 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            } else if (lvl.id === 5 || lvl.id === 6) {
+                // Kamínky a zrnka hlíny
+                state.bgDecor.forEach(d => {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+                    ctx.beginPath();
+                    ctx.ellipse(d.x, d.y, d.size * 0.7, d.size * 0.45, d.phase, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            } else if (lvl.id === 7) {
+                // Sláma ve stáji
+                ctx.strokeStyle = "rgba(250, 204, 21, 0.22)";
+                ctx.lineWidth = 3;
+                state.bgDecor.forEach(d => {
+                    ctx.beginPath();
+                    ctx.moveTo(d.x, d.y);
+                    ctx.lineTo(d.x + Math.cos(d.phase) * 26, d.y + Math.sin(d.phase) * 26);
+                    ctx.stroke();
+                });
+            } else if (lvl.id === 8 || lvl.id === 9 || lvl.id === 12) {
+                // Tráva / obilné klasy na louce a poli
+                ctx.strokeStyle = lvl.id === 12 ? "rgba(253, 224, 71, 0.25)" : "rgba(163, 230, 53, 0.25)";
+                ctx.lineWidth = 2.5;
+                state.bgDecor.forEach(d => {
+                    const sway = Math.sin(state.time * 2 + d.phase) * 5;
+                    ctx.beginPath();
+                    ctx.moveTo(d.x, d.y);
+                    ctx.lineTo(d.x + sway - 4, d.y - 16);
+                    ctx.moveTo(d.x, d.y);
+                    ctx.lineTo(d.x + sway + 4, d.y - 14);
+                    ctx.stroke();
+                });
+            } else if (lvl.id >= 10 && lvl.id <= 14) {
+                // Dlažba / parkety / královský koberec
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+                ctx.lineWidth = 1.5;
+                const grid = 64;
+                for (let x = 0; x < state.width; x += grid) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, state.height);
+                    ctx.stroke();
+                }
+                for (let y = 0; y < state.height; y += grid) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(state.width, y);
+                    ctx.stroke();
+                }
+            } else if (lvl.id === 15) {
+                // Královský zlatý koberec a třpytky
+                ctx.fillStyle = "rgba(234, 179, 8, 0.12)";
+                ctx.fillRect(state.width * 0.15, 0, state.width * 0.7, state.height);
+                ctx.strokeStyle = "rgba(253, 224, 71, 0.35)";
+                ctx.lineWidth = 3;
+                ctx.strokeRect(state.width * 0.15, -5, state.width * 0.7, state.height + 10);
+
+                state.bgDecor.forEach(d => {
+                    const alpha = 0.2 + Math.abs(Math.sin(state.time * 3 + d.phase)) * 0.5;
+                    ctx.fillStyle = `rgba(254, 240, 138, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(d.x, d.y, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+            ctx.restore();
+        }
+
+        function drawPlayer(lvl) {
+            const p = state.player;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+
+            // Efekt zásahu (blikání)
+            if (p.hurtTimer > 0 && Math.floor(p.hurtTimer * 20) % 2 === 0) {
+                ctx.globalAlpha = 0.5;
+            }
+
+            // Efekt křupnutí / sběru (zvětšení)
+            const eatScale = p.eatTimer > 0 ? 1 + Math.sin(p.eatTimer * Math.PI * 2) * 0.22 : 1;
+            const squishX = 1 + Math.sin(state.time * 6) * 0.04;
+            const squishY = 1 - Math.sin(state.time * 6) * 0.04;
+            ctx.scale(eatScale * squishX, eatScale * squishY);
+
+            // Stín pod postavou
+            ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+            ctx.beginPath();
+            ctx.ellipse(0, 24, 24, 9, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Vykreslení unikátní postavy podle úrovně
+            switch (lvl.id) {
+                case 1: // Srbovo spocené podpaží
+                    ctx.fillStyle = "#f1c27d";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Zpocená skvrna
+                    ctx.fillStyle = "rgba(132, 204, 22, 0.55)";
+                    ctx.beginPath();
+                    ctx.ellipse(0, 4, 18, 12, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Chloupky
+                    ctx.strokeStyle = "#3f2e1d";
+                    ctx.lineWidth = 2;
+                    for (let i = -3; i <= 3; i++) {
+                        ctx.beginPath();
+                        ctx.moveTo(i * 5, -6);
+                        ctx.quadraticCurveTo(i * 7, -18, i * 4, -24);
+                        ctx.stroke();
+                    }
+                    break;
+
+                case 2: // Zvratky
+                    ctx.fillStyle = "#a3e635";
+                    ctx.beginPath();
+                    for (let a = 0; a < Math.PI * 2; a += 0.4) {
+                        const r = 24 + Math.sin(a * 5 + state.time * 8) * 4;
+                        const rx = Math.cos(a) * r;
+                        const ry = Math.sin(a) * r * 0.85;
+                        if (a === 0) ctx.moveTo(rx, ry);
+                        else ctx.lineTo(rx, ry);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    break;
+
+                case 3: // Sračka
+                    ctx.fillStyle = "#78350f";
+                    ctx.beginPath();
+                    ctx.ellipse(0, 6, 30, 15, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = "#92400e";
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    break;
+
+                case 4: // Hovno (klasická spirálka s očima)
+                    ctx.fillStyle = "#6b3e18";
+                    ctx.beginPath();
+                    ctx.ellipse(0, 12, 26, 10, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.ellipse(0, 2, 20, 9, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.ellipse(0, -8, 13, 8, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(2, -16, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    break;
+
+                case 5: // Hlína (hrouda se zeleným lístečkem)
+                    ctx.fillStyle = "#5c3a21";
+                    ctx.beginPath();
+                    ctx.arc(0, 2, 25, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Klíček nahoře
+                    ctx.strokeStyle = "#4ade80";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -20);
+                    ctx.lineTo(0, -34);
+                    ctx.stroke();
+                    ctx.fillStyle = "#4ade80";
+                    ctx.beginPath();
+                    ctx.ellipse(8, -32, 8, 4, -0.4, 0, Math.PI * 2);
+                    ctx.fill();
+                    break;
+
+                case 6: // Hovnivál s kuličkou
+                    // Kulička trusu před broukem
+                    ctx.fillStyle = "#5c3312";
+                    ctx.beginPath();
+                    ctx.arc(22, 4, p.ballSize, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Tělo brouka
+                    ctx.fillStyle = "#1e293b";
+                    ctx.beginPath();
+                    ctx.ellipse(-6, 4, 18, 14, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Lesklý krunýř
+                    ctx.fillStyle = "#10b981";
+                    ctx.beginPath();
+                    ctx.arc(-8, 0, 12, 0, Math.PI * 2);
+                    ctx.fill();
+                    break;
+
+                case 7: // Moucha ve stáji
+                    // Křídla
+                    const flap = Math.sin(state.time * 35) * 8;
+                    ctx.fillStyle = "rgba(224, 242, 254, 0.75)";
+                    ctx.beginPath();
+                    ctx.ellipse(-10, -14 + flap * 0.3, 14, 7, -0.5, 0, Math.PI * 2);
+                    ctx.ellipse(10, -14 - flap * 0.3, 14, 7, 0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Tělo mouchy
+                    ctx.fillStyle = "#1e293b";
+                    ctx.beginPath();
+                    ctx.ellipse(0, 2, 16, 13, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Velké červené oči
+                    ctx.fillStyle = "#ef4444";
+                    ctx.beginPath();
+                    ctx.arc(-6, -3, 6, 0, Math.PI * 2);
+                    ctx.arc(6, -3, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    break;
+
+                case 8: // Kozel
+                    // Rohy
+                    ctx.strokeStyle = "#d6d3d1";
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(-8, -16);
+                    ctx.quadraticCurveTo(-18, -32, -6, -34);
+                    ctx.moveTo(8, -16);
+                    ctx.quadraticCurveTo(18, -32, 6, -34);
+                    ctx.stroke();
+                    // Hlava
+                    ctx.fillStyle = "#a8a29e";
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 20, 22, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Bradka
+                    ctx.fillStyle = "#e7e5e4";
+                    ctx.beginPath();
+                    ctx.moveTo(-5, 20);
+                    ctx.lineTo(0, 32);
+                    ctx.lineTo(5, 20);
+                    ctx.fill();
+                    break;
+
+                case 9: // Kůň papkající výbornou mrkvičku
+                    // Hříva
+                    ctx.fillStyle = "#451a03";
+                    ctx.beginPath();
+                    ctx.arc(-12, -10, 14, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Hlava koně
+                    ctx.fillStyle = "#b45309";
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 22, 20, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Čumák
+                    ctx.fillStyle = "#fde68a";
+                    ctx.beginPath();
+                    ctx.ellipse(10, 8, 12, 9, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Mrkvička v tlamičce!
+                    ctx.fillStyle = "#f97316";
+                    ctx.beginPath();
+                    ctx.moveTo(14, 10);
+                    ctx.lineTo(36, 6);
+                    ctx.lineTo(36, 14);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = "#22c55e";
+                    ctx.fillRect(36, 7, 6, 6);
+                    break;
+
+                case 10: // Čistič bot
+                    // Kšiltovka
+                    ctx.fillStyle = "#475569";
+                    ctx.beginPath();
+                    ctx.arc(0, -12, 18, Math.PI, 0);
+                    ctx.fill();
+                    ctx.fillRect(-2, -14, 24, 4);
+                    // Hlava
+                    ctx.fillStyle = "#fed7aa";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Kartáč v ruce
+                    ctx.fillStyle = "#92400e";
+                    ctx.fillRect(16, 6, 14, 8);
+                    break;
+
+                case 11: // Ovívač
+                    // Turban
+                    ctx.fillStyle = "#14b8a6";
+                    ctx.beginPath();
+                    ctx.arc(0, -12, 20, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Hlava
+                    ctx.fillStyle = "#fdba74";
+                    ctx.beginPath();
+                    ctx.arc(0, 2, 17, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Velký vějíř
+                    ctx.fillStyle = "#fef08a";
+                    ctx.beginPath();
+                    ctx.moveTo(16, 12);
+                    ctx.arc(16, 12, 22, -1.2, 0.2);
+                    ctx.closePath();
+                    ctx.fill();
+                    break;
+
+                case 12: // Poddaný
+                    // Slamák
+                    ctx.fillStyle = "#eab308";
+                    ctx.beginPath();
+                    ctx.ellipse(0, -14, 28, 7, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(0, -16, 14, Math.PI, 0);
+                    ctx.fill();
+                    // Hlava
+                    ctx.fillStyle = "#fed7aa";
+                    ctx.beginPath();
+                    ctx.arc(0, 2, 17, 0, Math.PI * 2);
+                    ctx.fill();
+                    break;
+
+                case 13: // Úředník
+                    // Hlava a brýle
+                    ctx.fillStyle = "#fed7aa";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 19, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Kravata
+                    ctx.fillStyle = "#dc2626";
+                    ctx.beginPath();
+                    ctx.moveTo(0, 18);
+                    ctx.lineTo(-5, 30);
+                    ctx.lineTo(0, 35);
+                    ctx.lineTo(5, 30);
+                    ctx.closePath();
+                    ctx.fill();
+                    // Razítko v ruce
+                    ctx.fillStyle = "#1d4ed8";
+                    ctx.fillRect(18, 4, 12, 12);
+                    break;
+
+                case 14: // Soudce
+                    // Bílá paruka
+                    ctx.fillStyle = "#f8fafc";
+                    ctx.beginPath();
+                    ctx.arc(-14, -4, 10, 0, Math.PI * 2);
+                    ctx.arc(14, -4, 10, 0, Math.PI * 2);
+                    ctx.arc(0, -16, 16, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Hlava
+                    ctx.fillStyle = "#fed7aa";
+                    ctx.beginPath();
+                    ctx.arc(0, 2, 17, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Kladívko
+                    ctx.fillStyle = "#78350f";
+                    ctx.fillRect(18, -6, 5, 22);
+                    ctx.fillRect(13, -10, 15, 7);
+                    break;
+
+                case 15: // Princ
+                    // Královský plášť
+                    ctx.fillStyle = "#dc2626";
+                    ctx.beginPath();
+                    ctx.arc(0, 8, 25, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Hlava
+                    ctx.fillStyle = "#fed7aa";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Zlatá královská koruna!
+                    ctx.fillStyle = "#facc15";
+                    ctx.beginPath();
+                    ctx.moveTo(-16, -14);
+                    ctx.lineTo(-18, -30);
+                    ctx.lineTo(-8, -21);
+                    ctx.lineTo(0, -34);
+                    ctx.lineTo(8, -21);
+                    ctx.lineTo(18, -30);
+                    ctx.lineTo(16, -14);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = "#ca8a04";
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                    break;
+            }
+
+            // Roztomilé oči pro všechny postavičky
+            const eyeOffsetX = lvl.id === 6 ? -8 : 0;
+            const eyeOffsetY = lvl.id === 4 ? -3 : -2;
+            if (lvl.id !== 7) { // Moucha už má velké červené oči
+                ctx.fillStyle = "#ffffff";
+                ctx.beginPath();
+                ctx.arc(-6 + eyeOffsetX, eyeOffsetY, 5, 0, Math.PI * 2);
+                ctx.arc(6 + eyeOffsetX, eyeOffsetY, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#0f172a";
+                ctx.beginPath();
+                ctx.arc(-5 + eyeOffsetX, eyeOffsetY, 2.5, 0, Math.PI * 2);
+                ctx.arc(7 + eyeOffsetX, eyeOffsetY, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Úsměv
+                ctx.strokeStyle = "#0f172a";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(eyeOffsetX, eyeOffsetY + 5, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function drawItemsAndEnemies(lvl) {
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+
+            // Kreslení sběratelných předmětů
+            state.items.forEach(item => {
+                item.scale = Math.min(1, item.scale + 0.08);
+                const bob = Math.sin(state.time * 4 + item.bobPhase) * 4;
+
+                ctx.save();
+                ctx.translate(item.x, item.y + bob);
+                ctx.scale(item.scale, item.scale);
+
+                // Záře kolem dobrého předmětu
+                ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+                ctx.beginPath();
+                ctx.arc(0, 0, 20, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = "28px sans-serif";
+                ctx.fillText(lvl.goodEmoji, 0, 2);
+                ctx.restore();
+            });
+
+            // Kreslení překážek / nepřátel
+            state.enemies.forEach(en => {
+                ctx.save();
+                ctx.translate(en.x, en.y);
+                ctx.rotate(en.rot);
+
+                // Červená varovná aura
+                ctx.fillStyle = "rgba(244, 63, 94, 0.22)";
+                ctx.beginPath();
+                ctx.arc(0, 0, 22, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = "30px sans-serif";
+                ctx.fillText(lvl.badEmoji, 0, 2);
+                ctx.restore();
+            });
+        }
+
+        function drawParticlesAndTexts() {
+            // Částice
+            state.particles.forEach(pt => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pt.life);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Plovoucí texty (+XP, Křup! apod.)
+            ctx.textAlign = "center";
+            state.floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = "900 16px 'Fredoka', sans-serif";
+                ctx.fillStyle = "#0f172a";
+                ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+        }
+
+        /**
+         * HLAVNÍ HERNÍ SMYČKA (UPDATE & RENDER)
+         */
+        function update(dt) {
+            state.time += dt;
+            const lvl = LEVELS[state.levelIndex];
+            const p = state.player;
+
+            if (p.hurtTimer > 0) p.hurtTimer -= dt;
+            if (p.eatTimer > 0) p.eatTimer -= dt;
+
+            // Pohyb klávesnicí (Šipky / WASD)
+            const speed = 320;
+            let moveX = 0;
+            let moveY = 0;
+            if (state.keys['ArrowLeft'] || state.keys['KeyA']) moveX -= 1;
+            if (state.keys['ArrowRight'] || state.keys['KeyD']) moveX += 1;
+            if (state.keys['ArrowUp'] || state.keys['KeyW']) moveY -= 1;
+            if (state.keys['ArrowDown'] || state.keys['KeyS']) moveY += 1;
+
+            if (moveX !== 0 || moveY !== 0) {
+                const len = Math.hypot(moveX, moveY);
+                p.x += (moveX / len) * speed * dt;
+                p.y += (moveY / len) * speed * dt;
+                p.targetX = p.x;
+                p.targetY = p.y;
+            } else if (state.pointerActive) {
+                // Plynulé následování myši nebo prstu
+                const dx = p.targetX - p.x;
+                const dy = p.targetY - p.y;
+                p.x += dx * Math.min(1, dt * 11);
+                p.y += dy * Math.min(1, dt * 11);
+            }
+
+            // Omezení pohybu uvnitř herního plátna
+            const pad = 28;
+            p.x = Math.max(pad, Math.min(state.width - pad, p.x));
+            p.y = Math.max(pad, Math.min(state.height - pad, p.y));
+
+            // Doplňování předmětů
+            state.spawnTimer += dt;
+            if (state.items.length < 7 && state.spawnTimer > 0.65) {
+                spawnGoodItem();
+                state.spawnTimer = 0;
+            }
+
+            // Doplňování nepřátel
+            state.enemyTimer += dt;
+            const maxEnemies = 3 + Math.floor(state.levelIndex / 3);
+            if (state.enemies.length < maxEnemies && state.enemyTimer > 1.4) {
+                spawnEnemy();
+                state.enemyTimer = 0;
+            }
+
+            // Kontrola sběru předmětů
+            for (let i = state.items.length - 1; i >= 0; i--) {
+                const item = state.items[i];
+                const dist = Math.hypot(p.x - item.x, p.y - item.y);
+                if (dist < p.radius + item.radius) {
+                    state.items.splice(i, 1);
+                    const xpGain = 20;
+                    state.xp += xpGain;
+                    state.score += (state.levelIndex + 1) * 15;
+                    p.eatTimer = 0.35;
+
+                    if (lvl.id === 6) {
+                        p.ballSize = Math.min(34, p.ballSize + 2);
+                    }
+
+                    sfx.playCollect(lvl.id);
+                    createBurst(item.x, item.y, lvl.accent, 10);
+
+                    const msg = lvl.id === 9 ? "Křup! +20 XP 🥕" : `+${xpGain} XP`;
+                    addFloatingText(item.x, item.y - 10, msg, lvl.accent);
+
+                    // Automatický postup na další úroveň po naplnění XP
+                    if (state.xp >= lvl.xpNeeded) {
+                        if (state.levelIndex < LEVELS.length - 1) {
+                            setLevel(state.levelIndex + 1, true);
+                            return;
+                        } else {
+                            // Princ dosáhl maxima -> Královský ohňostroj a pokračování
+                            state.xp = 0;
+                            triggerSpecialAction();
+                        }
+                    }
+                    updateXPBar();
+                }
+            }
+
+            // Pohyb a kolize nepřátel
+            for (let i = state.enemies.length - 1; i >= 0; i--) {
+                const en = state.enemies[i];
+                en.x += en.vx;
+                en.y += en.vy;
+                en.rot += en.rotSpeed;
+
+                // Odstranění nepřátel mimo obrazovku
+                if (en.x < -60 || en.x > state.width + 60 || en.y < -60 || en.y > state.height + 60) {
+                    state.enemies.splice(i, 1);
+                    continue;
+                }
+
+                // Kolize s hráčem
+                const dist = Math.hypot(p.x - en.x, p.y - en.y);
+                if (dist < p.radius + en.radius - 4 && p.hurtTimer <= 0) {
+                    state.enemies.splice(i, 1);
+                    p.hurtTimer = 0.9;
+                    state.xp = Math.max(0, state.xp - 15);
+                    sfx.playHit();
+                    createBurst(en.x, en.y, "#f43f5e", 14);
+                    addFloatingText(p.x, p.y - 20, `Au! ${lvl.badName}! -15 XP`, "#fb7185");
+                    updateXPBar();
+                }
+            }
+
+            // Aktualizace částic
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const pt = state.particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.life -= pt.decay;
+                if (pt.life <= 0) state.particles.splice(i, 1);
+            }
+
+            // Aktualizace plovoucích textů
+            for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+                const ft = state.floatingTexts[i];
+                ft.y -= 35 * dt;
+                ft.life -= dt * 1.1;
+                if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+            }
+        }
+
+        function render() {
+            const lvl = LEVELS[state.levelIndex];
+            drawBackground(lvl);
+            drawItemsAndEnemies(lvl);
+            drawPlayer(lvl);
+            drawParticlesAndTexts();
+        }
+
+        let lastTime = performance.now();
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            update(dt);
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * OVLÁDÁNÍ VSTUPŮ (Posuvník, myš, dotyk, klávesnice)
+         */
+        slider.addEventListener('input', (e) => {
+            const idx = parseInt(e.target.value, 10) - 1;
+            setLevel(idx, false);
+        });
+
+        slider.addEventListener('change', (e) => {
+            const idx = parseInt(e.target.value, 10) - 1;
+            triggerLevelBanner(LEVELS[idx]);
+        });
+
+        prevBtn.addEventListener('click', () => {
+            if (state.levelIndex > 0) setLevel(state.levelIndex - 1, true);
+        });
+
+        nextBtn.addEventListener('click', () => {
+            if (state.levelIndex < LEVELS.length - 1) setLevel(state.levelIndex + 1, true);
+        });
+
+        specialActionBtn.addEventListener('click', () => {
+            triggerSpecialAction();
+        });
+
+        document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+            sfx.enabled = !sfx.enabled;
+            e.currentTarget.textContent = sfx.enabled ? '🔊' : '🔇';
+        });
+
+        document.getElementById('toggleMapBtn').addEventListener('click', () => {
+            levelsModal.classList.toggle('hidden');
+        });
+
+        document.getElementById('closeModalBtn').addEventListener('click', () => {
+            levelsModal.classList.add('hidden');
+        });
+
+        // Ovládání myší a dotykem na plátně
+        function updatePointerPos(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            state.player.targetX = clientX - rect.left;
+            state.player.targetY = clientY - rect.top;
+            state.pointerActive = true;
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            sfx.init();
+            updatePointerPos(e.clientX, e.clientY);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            if (e.buttons > 0 || e.pointerType === 'mouse') {
+                updatePointerPos(e.clientX, e.clientY);
+            }
+        });
+
+        // Klávesnice (šipky pro pohyb postavy, PageUp/PageDown pro změnu úrovně)
+        window.addEventListener('keydown', (e) => {
+            state.keys[e.code] = true;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                triggerSpecialAction();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            state.keys[e.code] = false;
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Start hry po načtení okna
+        window.onload = function () {
+            buildUI();
+            resizeCanvas();
+            setLevel(0, true);
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
